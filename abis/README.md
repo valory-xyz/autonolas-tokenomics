@@ -21,6 +21,13 @@ same reason. Most files here were
 recovered from this repo's history; the two Robinhood ones are the build that was deployed, and each
 matches its deployment's on-chain code length **and** metadata trailer exactly.
 
+**Since the Dispenser stack deployed on 2026-12-16**, every deposit processor and target dispenser
+entry in `docs/configuration.json` points at `abis/<solc>/` (`0.8.30`): the nine new processors and
+eight new dispensers share one build per name, and each matches its deployment's on-chain code length
+and metadata trailer. The processor and dispenser files under `deployed/` describe the retired
+contracts and are no longer referenced by the configuration; they are kept as the record of what those
+addresses ran.
+
 ## Why the artifact must come from the pipeline that deployed it
 
 The trailing 43 bytes of a contract's runtime are not a hash of the code. They are the solc version
