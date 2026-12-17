@@ -12,10 +12,7 @@
   - [6. Encoded inflation schedule](#6-encoded-inflation-schedule)
   - [7. Withheld tokens](#7-withheld-tokens)
   - [8. changeManagers function (specifically - voteWeighting)](#8-changemanagers-function-specifically---voteweighting)
-  - [9. claimStakingIncentives / _calculateStakingIncentivesBatch functions](#9-claimstakingincentives--_calculatestakingincentivesbatch-functions)
   - [10. migrate function](#10-migrate-function)
-  - [11. _sendMessage function](#11-_sendmessage-function)
-  - [12. calculateStakingIncentives function (public state-mutating call bricks zero-weight epoch refund)](#12-calculatestakingincentives-function-public-state-mutating-call-bricks-zero-weight-epoch-refund)
   - [13. updateInflationPerSecondAndFractions function (effectiveBond reset)](#13-updateinflationpersecondandfractions-function-effectivebond-reset)
   - [14. BalancerPriceOracle.updatePrice flash-loan steerability within minUpdateInterval](#14-balancerpriceoracleupdateprice-flash-loan-steerability-within-minupdateinterval)
   - [15. LiquidityManagerCore.convertToV3 front-run via permissionless collectFees](#15-liquiditymanagercoreconverttov3-front-run-via-permissionless-collectfees)
@@ -28,24 +25,18 @@
   - [22. Bridge2BurnerOptimism TOKEN_GAS_LIMIT hardcoded](#22-bridge2burneroptimism-token_gas_limit-hardcoded)
   - [23. setV2Oracles and setV3Pools are not mutually exclusive](#23-setv2oracles-and-setv3pools-are-not-mutually-exclusive)
   - [24. Tokenomics M-09 effectiveBond saturating subtraction at year boundaries](#24-tokenomics-m-09-effectivebond-saturating-subtraction-at-year-boundaries)
-  - [25. Dispenser mapRemovedNomineeEpochs not cleared on addNominee (two-contract invariant coupling)](#25-dispenser-mapremovednomineeepochs-not-cleared-on-addnominee-two-contract-invariant-coupling)
   - [26. LiquidityManagerCore.checkPoolAndGetCenterPrice fail-open on stale-observation / inactive pools](#26-liquiditymanagercorecheckpoolandgetcenterprice-fail-open-on-stale-observation--inactive-pools)
   - [27. BuyBackBurner buyBack unused in default operation — swap paths retained as compatibility surface](#27-buybackburner-buyback-unused-in-default-operation--swap-paths-retained-as-compatibility-surface)
   - [28. LiquidityManagerCore.collectFees misroutes fees when the tokens array order differs from the position (every contract inheriting LiquidityManagerCore)](#28-liquiditymanagercorecollectfees-misroutes-fees-when-the-tokens-array-order-differs-from-the-position)
   - [29. numNewOwners is attributable via permissionless unit creation, contributing to IDF](#29-numnewowners-is-attributable-via-permissionless-unit-creation-contributing-to-idf)
-  - [30. claimStakingIncentives skips a stakingFraction == 0 epoch carrying a positive staking incentive](#30-claimstakingincentives-skips-a-stakingfraction--0-epoch-carrying-a-positive-staking-incentive)
-  - [31. Dispenser retains caller-supplied bridge value for zero-output staking claims](#31-dispenser-retains-caller-supplied-bridge-value-for-zero-output-staking-claims)
   - [32. Depository accepts a zero-payout bond and strands the collateral](#32-depository-accepts-a-zero-payout-bond-and-strands-the-collateral)
   - [33. DefaultDepositProcessorL1 refunds leftover native value to tx.origin](#33-defaultdepositprocessorl1-refunds-leftover-native-value-to-txorigin)
   - [34. Treasury pause does not stop Depository bond issuance](#34-treasury-pause-does-not-stop-depository-bond-issuance)
-  - [35. `retain` advances its epoch cursor before computing the refund](#35-retain-advances-its-epoch-cursor-before-computing-the-refund)
   - [36. Polygon `Bridge2Burner` releases root OLAS to an address that cannot forward it](#36-polygon-bridge2burner-releases-root-olas-to-an-address-that-cannot-forward-it)
   - [37. One-sided target pair blocks the Celo LP migration](#37-one-sided-target-pair-blocks-the-celo-lp-migration)
   - [38. An in-place implementation swap does not carry `_initialize`-only storage](#38-an-in-place-implementation-swap-does-not-carry-_initialize-only-storage)
-  - [39. A retired L2 target dispenser cannot forward or release a late arrival](#39-a-retired-l2-target-dispenser-cannot-forward-or-release-a-late-arrival)
   - [40. L1 claim state advances before an Arbitrum retryable is known to be redeemable](#40-l1-claim-state-advances-before-an-arbitrum-retryable-is-known-to-be-redeemable)
   - [41. Staked services are not owner-qualified for donation top-ups](#41-staked-services-are-not-owner-qualified-for-donation-top-ups)
-  - [42. Retainer skip is chain-bound while the claim guards are not](#42-retainer-skip-is-chain-bound-while-the-claim-guards-are-not)
   - [43. Staking allocations to non-instance or disabled targets](#43-staking-allocations-to-non-instance-or-disabled-targets)
 
 ## Involved contracts and level of the bugs
@@ -149,6 +140,9 @@ Additionally, if there is no new demand for emissions from the L2 target dispens
 
 Finally, the DAO can employ the combination of the functions **migrate()**, **syncWithheldAmount()**, **processDataMaintenance()**, **updateWithheldAmountMaintenance()** to transfer and update balance of the withheld tokens to a DAO-controlled account.
 
+On Gnosis, the target dispenser does not support `syncWithheldAmount()`. The withheld amount is
+synchronized in two steps: `requestWithheldAmountSync()` on L2, then `relayWithheldAmountSync()`.
+
 ### 8. `changeManagers` function (specifically - voteWeighting)
 
 **Severity**: Informative
@@ -156,26 +150,16 @@ Finally, the DAO can employ the combination of the functions **migrate()**, **sy
 The following function is implemented in the Dispenser contract:
 
 ```solidity
-function changeManagers(address _tokenomics, address _treasury, address _voteWeighting) external
+function changeManagers(address _treasury, address _voteWeighting) external
 ```
 
-The purpose of this function is to change core tokenomics contract addresses. However, when the Vote Weighting contract address is changed, if not all the staking incentives are claimed, those can be lost. The idea is to force claim all the staking incentives before the voteWeighting is updated. More details [here](../docs/deployment_v1.2.md).
-
-### 9. `claimStakingIncentives` / `_calculateStakingIncentivesBatch` functions
-
-**Severity**: Low
-
-Following functions is implemented in the Dispenser contract:
-
-```solidity
-function claimStakingIncentives(uint256 numClaimedEpochs, uint256 chainId, bytes32 stakingTarget, bytes memory bridgePayload) external payable
-
-function _calculateStakingIncentivesBatch(uint256 numClaimedEpochs, uint256[] memory chainIds, bytes32[][] memory stakingTargets) internal returns (uint256[] memory totalAmounts, uint256[][] memory stakingIncentives, uint256[] memory transferAmounts)
-```
-
-The purpose of these functions is to calculate staking incentives and returns according to the staking target provided. However, these functions do not account for the fact that the amount of OLAS previously sent to L2 and communicated as not used and available for re-usage (`withheldAmount`) should also be subtracted from the staking incentives amount in favor of amounts returned back to Tokenomics. This means that staking incentives amounts that are reused from withheld ones are calculated as subject to inflation used, whereas in fact that part of inflation is untouched. Ultimately it results in spending less inflation throughout the inflation period for the amount of funds that were minted but withheld on L2 target dispenser contracts as over-excessive.
-
-Note that the inflation amount is not returned to Tokenomics due to `withheldAmount` reuse is never minted, meaning there is no loss of funds, just the inflation miscalculation lowering its yearly mint possibility. In the absence of redeploying a new contract, the DAO might act to adjust the inflation numbers in a distant timeline consolidating information about all the withheld amounts across chains.
+Changing the Vote Weighting address requires staking incentives to be paused, but pausing does not
+settle outstanding claims. A nominee that is not registered in the new Vote Weighting contract can no
+longer claim, and a nominee that is registered again starts from the current epoch, so its earlier
+unclaimed epochs are neither claimable nor refunded. Before switching, claim (or `retain`) all
+outstanding staking incentives. After the switch, the previous Vote Weighting contract can no longer
+add or remove nominees, since the Dispenser accepts these calls only from its configured Vote
+Weighting.
 
 ### 10. `migrate` function
 
@@ -189,51 +173,10 @@ function migrate(address newL2TargetDispenser) external
 
 The purpose of this function is to migrate all the funds to a new L2TargetDispenser address. However, this function does not check if the current `withheldAmount` value is zero before migrating, essentially having the possibility to lose the inflation information for not sending additional funds to L2.
 
-In order to avoid the loss of `withheldAmount`, the DAO is advised to update the value with the **updateWithheldAmountMaintenance()** function call right after the TargetDispenser migration procedure is complete.
-
-### 11. `_sendMessage` function
-
-**Severity**: Low
-
-The following function is implemented in the OptimismDepositProcessorL1 contract:
-
-```solidity
-function _sendMessage(address[] memory targets, uint256[] memory stakingIncentives, bytes memory bridgePayload, uint256 transferAmount, bytes32 batchHash) internal override returns (uint256 sequence, uint256 leftovers)
-```
-
-This function forms required data to send tokens and messages to L2 in all the optimism deposit processor related contracts. A user-controlled gas limit is decoded as a uint256, which is later truncated to uint32 when passed to the CrossDomainMessenger. If a user supplies a payload with a value exceeding type(uint32).max, the truncation produces a much smaller gas limit than intended, bypassing the protocol's minimum gas check.
-
-Although this action does not result in loss of funds (which are sent separately), it could deliberately pass a smaller amount of gas such that a corresponding function on L2 reverts. This can then be corrected via the **processDataMaintenance()** function, which is owner-restricted and therefore a governance action.
-
-**Where this applies.** The issue is fixed in source: the decoded value is now truncated to `uint32` *before* the minimum-gas comparison, so a payload above `type(uint32).max` can no longer slip past the check. The fix is not yet deployed everywhere, so the entry is live on some OP-stack pairs and resolved on others:
-
-| OP-stack pair | deposit processor / target dispenser deployed | affected |
-|---|---|---|
-| Optimism | 2025-07-14 | yes |
-| Base | 2025-07-14 | yes |
-| Mode | 2025-07-14 | yes |
-| Celo | 2026-01-29 | no — carries the fix |
-
-Both sides of a pair are deployed together, so a chain is uniformly one or the other. Note also that only the L1 deposit processor was ever exposed: `OptimismTargetDispenserL2` caps the value against its maximum *before* truncating, so the L2 direction is unaffected on every chain.
-
-On the affected pairs, and in the absence of contract re-deployment, users are advised to pass a sufficient amount of gas, or just have it set to zero, such that the fallback value takes care of it. On Celo that guidance is no longer necessary.
-
-### 12. `calculateStakingIncentives` function (public state-mutating call bricks zero-weight epoch refund)
-
-**Severity**: High
-**Source**: Code4rena 2026-01 Olas audit (submission #S-907)
-
-The following function is implemented in the Dispenser contract:
-
-```solidity
-function calculateStakingIncentives(uint256 numClaimedEpochs, uint256 chainId, bytes32 stakingTarget, uint256 bridgingDecimals) public returns (uint256 totalStakingIncentive, uint256 totalReturnAmount, uint256 lastClaimedEpoch, bytes32 nomineeHash)
-```
-
-The function is public and state-mutating. During iteration, if totalWeightSum == 0, it writes a one-way flag `mapZeroWeightEpochRefunded[j] = true`, but the function itself does not execute the actual refund (`Tokenomics.refundFromStaking`). Since future callers skip epochs where this flag is set, any external caller can permanently mark a zero-weight epoch as "refunded" without the refund ever being performed, effectively bricking the staking refund for that epoch.
-
-In order not to re-deploy the contract, the protocol just needs to delegate a minimal (0.01%) vote for a specific staking contract, such that the totalWeight is never zero.
-
-Source code: [Dispenser.sol](../contracts/Dispenser.sol)
+In order to avoid the loss of `withheldAmount`, the DAO restores it on the new target dispenser with
+**updateWithheldAmountMaintenance()** right after the migration, passing the new contract's final OLAS
+balance (the migrated balance), as documented in the contract. The `Migrated` event also records the
+`withheldAmount` at the time of migration; it is a record, not the amount to restore.
 
 ### 13. `updateInflationPerSecondAndFractions` function (effectiveBond reset)
 
@@ -460,32 +403,6 @@ Source code: [Tokenomics.sol](../contracts/Tokenomics.sol)
 
 ---
 
-### 25. Dispenser `mapRemovedNomineeEpochs` not cleared on `addNominee` (two-contract invariant coupling)
-
-**Severity**: Informative — defense-in-depth observation
-**Source**: Cross-cycle dispatch audit 2026-05-11
-
-The following functions are implemented in the Dispenser contract:
-
-```solidity
-function addNominee(bytes32 nomineeHash) external
-function removeNominee(bytes32 nomineeHash) external
-```
-
-`removeNominee()` sets `mapRemovedNomineeEpochs[nomineeHash] = eCounter` and that slot is never cleared elsewhere. `addNominee()` re-initializes `mapLastClaimedStakingEpochs[nomineeHash]` to the current epoch counter but does **not** clear `mapRemovedNomineeEpochs[nomineeHash]`. Consequently, the Dispenser in isolation contains a latent failure mode: if the same `nomineeHash` were ever re-added after removal, `_checkpointNomineeAndGetClaimedEpochCounters()` would revert with `Overflow(firstClaimedEpoch, epochRemoved - 1)` on every claim attempt during the second lifecycle (the slot from the first lifecycle still satisfies `firstClaimedEpoch >= epochRemoved`).
-
-The path is unreachable on the deployed system because the safety invariant lives in the sister governance contract `VoteWeighting._addNominee()`, which reverts on both `mapNomineeIds[nomineeHash] > 0` (already added) and `mapRemovedNominees[nomineeHash] > 0` (previously removed). "Remove is final" is enforced upstream, so the Dispenser slot can never be exercised under the second-lifecycle scenario.
-
-**Disposition:** not planned for code. The Dispenser is a deployed proxy implementation that cannot be modified without a redeploy. The invariant coupling is recorded here so that future maintainers know:
-
-- `Dispenser.changeManagers(_voteWeighting, ...)` (owner-gated) makes `voteWeighting` mutable; repointing to a VoteWeighting that does not enforce "remove is final" would make this path reachable. Issue #8 already flags the broader operational risk of swapping `voteWeighting`.
-- A future Dispenser variant (e.g., for a new chain or a refactor) must either (a) clear `mapRemovedNomineeEpochs[nomineeHash]` inside `addNominee`, or (b) explicitly assume the upstream VoteWeighting guarantees "remove is final" and document the assumption.
-- Failure mode is a hard revert, not a silent zero-claim — funds accrued under the first lifecycle remain accessible via the original claim window and cannot be silently stranded.
-
-Source code: [Dispenser.sol](../contracts/Dispenser.sol)
-
----
-
 ### 26. `LiquidityManagerCore.checkPoolAndGetCenterPrice` fail-open on stale-observation / inactive pools
 
 **Severity**: Low
@@ -704,85 +621,6 @@ choice does not by itself drive IDF. No change to the live contracts is required
 Source code: [Tokenomics.sol](../contracts/Tokenomics.sol)
 
 
-### 30. `claimStakingIncentives` skips a `stakingFraction == 0` epoch carrying a positive staking incentive
-
-**Severity**: Low
-**Source**: internal review
-
-In `Dispenser._calculateStakingIncentivesBatch`, an epoch with no fresh staking allocation is skipped:
-
-```solidity
-// No staking incentives in this epoch
-if (stakingPoint.stakingFraction == 0) {
-    continue;
-}
-```
-
-An epoch's `stakingIncentive` is not only the fresh `stakingFraction * inflation` allocation — it also
-absorbs carried refunds, because `Tokenomics.refundFromStaking` (invoked from the claim return path and from
-`retain()`) credits `mapEpochStakingPoints[epochCounter].stakingIncentive`. If governance sets
-`stakingFraction = 0` (disabling new staking allocation) while a staking refund is still carried forward into
-that epoch, the epoch can have `stakingFraction == 0` **and** `stakingIncentive > 0`. The `continue` above
-then advances the claim cursor past it without returning the carried amount, so that slice of staking
-inflation is stranded (neither claimed nor refunded).
-
-This is a bounded, deferred-inflation condition rather than a loss of funds or an over-mint — the same
-character as the deferred-inflation notes in items 6 and 7 (the amount is not minted to anyone; it is
-under-utilised for the affected epoch). It arises only in a governance-configured `stakingFraction == 0`
-state with a pending carry.
-
-**Mitigation / guidance.** Do not set `stakingFraction = 0` while any staking refund can still be carried
-forward — settle or drain pending staking claims before disabling staking. On a future Dispenser redeploy,
-handle a positive carried incentive before the `stakingFraction == 0` skip: return the whole amount to
-inflation and mark the epoch before advancing the cursor.
-
-Source code: [Dispenser.sol](../contracts/Dispenser.sol)
-
-### 31. Dispenser retains caller-supplied bridge value for zero-output staking claims
-
-**Severity**: Low
-**Source**: internal review
-
-`Dispenser.claimStakingIncentives` (and `claimStakingIncentivesBatch`) are `payable` and forward the
-caller-supplied native bridge value to the deposit processor only when a staking incentive is actually
-distributed:
-
-```solidity
-IDepositProcessor(depositProcessor).sendMessage{value: msg.value}(stakingTargetEVM, stakingIncentive, ...);
-```
-
-This call sits under `if (stakingIncentive > 0)`. When a claim computes a zero staking incentive, that block
-is skipped, so a `msg.value` sent with the call is neither forwarded to a bridge nor refunded — it remains in
-the Dispenser. In the batch variant, `valueAmounts[i]` for a skipped zero-output chain is likewise not
-forwarded.
-
-**Correction (2026-09-02).** An earlier revision of this entry said the outcome was "knowable before the
-call" and that there was "no third-party impact — only the caller's own over-provided value is retained".
-Both were wrong, and the distinction matters for anyone relying on this entry.
-
-`claimStakingIncentives` is **permissionless** and advances a **shared** cursor:
-`mapLastClaimedStakingEpochs[nomineeHash]`, where `nomineeHash = keccak256(abi.encode(Nominee(stakingTarget,
-chainId)))` carries no `msg.sender` component. Every caller reads and writes the same slot, so the payout a
-pending claim will settle to is a function of state anyone may rewrite in the intervening block. A claimant
-who simulates a paying claim, attaches the required bridge fee and signs can therefore have their
-transaction settle to zero because someone else claimed the yielding epochs first — and the transaction
-**succeeds**, so the fee is retained rather than returned. The claimant cannot defend: there is no slippage
-parameter, no minimum-payout guard and no deadline with which to bind the outcome signed for.
-
-**Severity remains Low, for a different reason.** The harm is third-party rather than self-inflicted, but it
-is not currently reachable: only the Arbitrum and Wormhole deposit processors require a `msg.value` at all,
-and no nominee is currently on either path, so no claim in existence needs a bridge fee. The retention is
-also **not permanent** — `Dispenser.changeImplementation` allows a governance-approved sweep.
-
-**Mitigation / guidance.** Until a redeploy, send `msg.value == 0` (and `valueAmounts[i] == 0`) for chains
-whose bridge takes no fee — which today is all of them carrying nominees. On redeploy, refund unused
-`msg.value` / `valueAmounts[i]` to `msg.sender` (never `tx.origin` — see item **33**), preferably as a
-pull-based credit so a refund that reverts cannot block an otherwise-correct claim. Independently, a
-caller-supplied minimum-payout or expected-cursor parameter would let a claimant bind the outcome they
-signed for, which closes the front-running window rather than only softening its consequence.
-
-Source code: [Dispenser.sol](../contracts/Dispenser.sol)
-
 ### 32. Depository accepts a zero-payout bond and strands the collateral
 
 **Severity**: Low
@@ -873,42 +711,6 @@ covers the bonding path as well.
 
 Source code: [Treasury.sol](../contracts/Treasury.sol)
 
-### 35. `retain` advances its epoch cursor before computing the refund
-
-**Severity**: Low
-**Source**: internal review
-
-`Dispenser.retain()` is permissionless and writes the retainer's epoch cursor **before** the loop that
-computes what to return:
-
-```solidity
-(firstClaimedEpoch, lastClaimedEpoch) = _getClaimedEpochCounters(retainerHash, maxNumClaimingEpochs);
-mapLastClaimedStakingEpochs[retainerHash] = lastClaimedEpoch;   // written first
-...
-for (uint256 j = firstClaimedEpoch; j < lastClaimedEpoch; ++j) {
-    (uint256 stakingWeight, ) = IVoteWeighting(voteWeighting).nomineeRelativeWeight(retainer, ...);
-    totalReturnAmount += stakingPoint.stakingIncentive * stakingWeight;
-}
-if (totalReturnAmount > 0) { ITokenomics(tokenomics).refundFromStaking(totalReturnAmount); }
-```
-
-`VoteWeighting._nomineeRelativeWeight` leaves the weight at zero whenever `pointsSum[t].bias` is zero,
-**regardless of the nominee's own bias** — it is a division guard, not a statement that the retainer had no
-share — while the epoch's `stakingIncentive` is computed independently of vote weights and can be positive.
-An epoch in that state therefore contributes nothing, the refund is skipped when the total is zero, and the
-epochs are still marked consumed, so their allocation can never be retained again.
-
-**Related.** Item 30 is the same shape on `claimStakingIncentives`; this is the `retain()` side.
-
-Likelihood is low — it needs a zero aggregate, which is a dormancy condition rather than an ordinary one —
-but the loss is permanent, which is what makes it worth closing rather than tolerating.
-
-**Mitigation.** Advance the cursor only over epochs actually processed: either move the
-`mapLastClaimedStakingEpochs` write after the loop, or skip the advance for any epoch whose aggregate is
-unavailable. The information needed is already returned and currently discarded — `nomineeRelativeWeight`'s
-second return value is `totalSum`, which distinguishes "the retainer legitimately had no share" from "the
-aggregate was unavailable".
-
 ### 36. Polygon `Bridge2Burner` releases root OLAS to an address that cannot forward it
 
 **Severity**: Low
@@ -983,40 +785,6 @@ because `router` has no setter and `_initialize` is its only writer. When an upg
 layout, treat `_initialize`-only fields as needing an explicit migration rather than assuming storage
 survives.
 
-### 39. A retired L2 target dispenser cannot forward or release a late arrival
-
-**Severity**: Low
-**Source**: internal review
-
-`DefaultTargetDispenserL2.migrate()` sweeps the OLAS balance to the new dispenser and then closes the old
-one permanently:
-
-```solidity
-// Zero the owner
-owner = address(0);
-...
-// _locked is now set to 2 for good
-```
-
-Both statements are terminal. With `owner` zeroed every owner-gated path is unreachable, and with `_locked`
-left at `2` every reentrancy-guarded path is unreachable. The contract's own closing comment records the
-intent.
-
-A staking claim sends a token leg and a message leg to the L2 dispenser, and the two settle independently.
-If `migrate()` runs before an already-dispatched token leg arrives, that ERC20 credit lands on an address
-with no code path able to move it: there is no forwarding function and no rescue. The amount is
-unrecoverable rather than merely stuck.
-
-`migrate()` does require the contract to be paused first, which is the intended settle-then-migrate
-procedure — but pausing stops new dispatches, not a transfer already in flight across the bridge. Nobody can
-cause this deliberately; the trigger is the migration's own timing, which is why it is recorded as an
-operational property rather than an attack.
-
-**Mitigation.** Retain a minimal forwarding path on the retired dispenser — either leave `owner` set to the
-new dispenser instead of zeroing it, or add a `rescue(address token)` callable by it — so a late arrival can
-be swept rather than stranded. Operationally, migrate only after confirming that no dispatched token leg is
-still in flight for that chain, and treat the pause as the start of that wait rather than its end.
-
 ### 40. L1 claim state advances before an Arbitrum retryable is known to be redeemable
 
 **Severity**: Informative
@@ -1080,35 +848,6 @@ rule is enforced only as a side effect of NFT custody and is stated nowhere: a r
 `Tokenomics` against `StakingBase` sees two different notions of "owner" and no explanation. Integrators
 should not rely on a staked service's *owner* stake to qualify donations to it — but a qualifying donator
 still works.
-
-### 42. Retainer skip is chain-bound while the claim guards are not
-
-**Severity**: Low
-**Source**: internal review
-
-`Dispenser` records the retainer as a raw account and derives its hash against the local chain:
-
-```solidity
-retainerHash = keccak256(abi.encode(IVoteWeighting.Nominee(retainer, block.chainid)));
-```
-
-Three guards then reference the retainer, and they do not agree on what they compare:
-
-| guard | test | scope |
-|---|---|---|
-| allocation side | `retainerHash == nomineeHash` | bound to `block.chainid` |
-| batch claim | `stakingTargets[i][j] == retainer` | account only — any chain |
-| single claim | `stakingTarget == retainer` | account only — any chain |
-
-The retainer address registered as a nominee under a **different** chain id hashes differently, so it is not
-recognised on the allocation side and can accrue an epoch allocation like any other nominee. Both claim
-paths then reject it on the account comparison, and `retain()` does not process it either.
-
-The result is an allocation that exists in historical accounting and can never be claimed by anyone. No
-funds are transferred and nothing leaves the protocol; the effect is stranded inflation plus dilution of
-legitimate nominees, and the voter who directs weight there spends their own voting power to do it. The
-cheapest correction is to reject the retainer account in nominee registration on any chain, mirroring the
-account-only comparison the claim paths already use.
 
 ### 43. Staking allocations to non-instance or disabled targets
 
