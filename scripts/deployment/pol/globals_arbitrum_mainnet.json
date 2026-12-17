@@ -13,7 +13,7 @@
   "observationCardinality": "300",
   "neighborhoodScannerAddress": "",
   "liquidityManagerAddress": "",
-  "liquidityManagerMaxSlippage": "500",
+  "liquidityManagerMaxSlippage": "200",
   "liquidityManagerProxyAddress": "",
   "buyBackBurnerProxyAddress": "",
   "v3Pools": [],
