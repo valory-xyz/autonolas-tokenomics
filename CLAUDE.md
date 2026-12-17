@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Autonolas Tokenomics — Solidity smart contracts for the Autonolas protocol's tokenomics system. Manages OLAS token rewards, bonding (LP tokens → OLAS), staking incentive distribution across 8+ chains, and protocol-owned liquidity. Inspired by OlympusDAO concepts. The Tokenomics contract is proxy-upgradeable.
+Autonolas Tokenomics — Solidity smart contracts for the Autonolas protocol's tokenomics system. Manages OLAS token rewards, bonding (LP tokens → OLAS), staking incentive distribution across 8+ chains, and protocol-owned liquidity. Inspired by OlympusDAO concepts. The Tokenomics and Dispenser contracts are proxy-upgradeable.
 
 ## Build & Test Commands
 
@@ -101,7 +101,7 @@ Four interconnected contracts form the tokenomics engine:
 - **Tokenomics** (`contracts/Tokenomics.sol`) — Central engine managing epochs, reward calculations for component/agent owners, bond discount factors, and staking emissions. Deployed behind `TokenomicsProxy` for upgradeability. Inherits constants from `TokenomicsConstants.sol`.
 - **Treasury** (`contracts/Treasury.sol`) — Holds OLAS and ETH. Manages token enablement, transfers to Depository/Dispenser, and rebalancing based on tokenomics epoch rewards. Pausable.
 - **Depository** (`contracts/Depository.sol`) — Bond depository where users deposit LP tokens and receive OLAS after a vesting period. Uses `GenericBondCalculator` for pricing.
-- **Dispenser** (`contracts/Dispenser.sol`) — Distributes staking incentives from Tokenomics. Orchestrates cross-chain distribution via chain-specific L1 deposit processors.
+- **Dispenser** (`contracts/Dispenser.sol`) — Distributes staking incentives from Tokenomics. Orchestrates cross-chain distribution via chain-specific L1 deposit processors. Deployed behind `DispenserProxy` (since 2026-12-16).
 
 ### Cross-Chain Staking (`contracts/staking/`)
 
@@ -167,7 +167,7 @@ See `scripts/proposals/proposal_23_migrate_l2_dispenser_celo.js` (JS/ethers) and
 
 ## Deployment
 
-Sequential deployment scripts in `scripts/deployment/` (steps 01–17). Contract ABIs for deployment are in `abis/`. Deployed addresses and configuration are in `docs/configuration.json`.
+Sequential deployment scripts in `scripts/deployment/` (steps 01–17). Contract ABIs for deployment are in `abis/`. Deployed addresses and configuration are in `docs/configuration.json`. For proxied contracts (`Tokenomics`, `Dispenser`), the entry under the bare name is the implementation; the live address is the `*Proxy` entry (see `scripts/deployment/staking/README.md`).
 
 ## Network Support
 
