@@ -74,17 +74,27 @@ else
   deployer=$(cast wallet address $walletArgs)
 fi
 
-# Pre-flight: current owner must equal the signer; otherwise changeOwner reverts.
 currentOwner=$(cast call --rpc-url $networkURL$API_KEY $liquidityManagerProxyAddress "owner()(address)")
-if [ "${currentOwner,,}" != "${deployer,,}" ]; then
+
+# Addresses are lowercased with tr rather than the ${var,,} expansion, which is bash 4 only: on macOS's
+# bash 3.2 it fails with "bad substitution" inside the test, so both checks below were skipped and the
+# script went on to send the transaction.
+currentOwnerLc=$(echo "$currentOwner" | tr '[:upper:]' '[:lower:]')
+deployerLc=$(echo "$deployer" | tr '[:upper:]' '[:lower:]')
+newOwnerLc=$(echo "$newOwnerAddress" | tr '[:upper:]' '[:lower:]')
+
+# The already-done case is tested before the signer check: once the handover has succeeded, the signer
+# is no longer the owner, and a re-run should report it as done rather than fail.
+if [ "$currentOwnerLc" == "$newOwnerLc" ]; then
+  echo "${green}LiquidityManager proxy $liquidityManagerProxyAddress is already owned by $newOwnerAddress. Nothing to do.${reset}"
+  exit 0
+fi
+
+# Pre-flight: current owner must equal the signer; otherwise changeOwner reverts.
+if [ "$currentOwnerLc" != "$deployerLc" ]; then
   echo "${red}!!! Signer $deployer is not the current LM proxy owner ($currentOwner).${reset}"
   echo "${red}    Set derivationPath in $globals to the path that controls $currentOwner, then re-run.${reset}"
   exit 1
-fi
-
-if [ "${currentOwner,,}" == "${newOwnerAddress,,}" ]; then
-  echo "${green}LiquidityManager proxy $liquidityManagerProxyAddress is already owned by $newOwnerAddress. Nothing to do.${reset}"
-  exit 0
 fi
 
 castSendHeader="cast send --rpc-url $networkURL$API_KEY $walletArgs"
